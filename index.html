@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VCF 9.1+ Stack – Block Diagram v2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* COLOR = WHERE IT RUNS (same underlying runtime -> same color) */
+  :root{
+    --bg:#f6f7f9; --fg:#1b2430; --mut:#5b6675; --line:#c5ccd6; --card:#fff;
+    --vm:#8a4fd6;   --vm-bg:#f1e9fb;    /* VM appliances */
+    --mps:#0f8f6e;  --mps-bg:#e3f5ef;   /* containers on VCF mgmt services runtime (VMSP) */
+    --sup:#2f6fdd;  --sup-bg:#e8f0fd;   /* hosted on a Supervisor (services, VKS, namespaces, DB/AI workloads) */
+    --inf:#c26a12;  --inf-bg:#fdf0e1;   /* physical / hypervisor infrastructure */
+    --log:#6b7686;  --log-bg:#eef0f3;   /* logical constructs / tenancy objects (no runtime of their own) */
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#11151b;--fg:#e6eaf0;--mut:#9aa6b6;--line:#3a4453;--card:#1a212b;
+      --vm:#b992f0;--vm-bg:#2a1f3d;--mps:#4cd1ab;--mps-bg:#12302a;--sup:#6ea2ff;--sup-bg:#16243d;
+      --inf:#f0a35a;--inf-bg:#392511;--log:#9aa6b6;--log-bg:#222a35}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px;background:var(--bg);color:var(--fg);font:13px/1.4 -apple-system,Segoe UI,Roboto,sans-serif}
+  h1{margin:0 0 4px;font-size:22px} .sub{color:var(--mut);margin-bottom:12px;max-width:1100px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 16px;font-size:12px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:14px;height:14px;border-radius:3px;border:2px solid;display:inline-block}
+  .vm{border-color:var(--vm);background:var(--vm-bg)} .mps{border-color:var(--mps);background:var(--mps-bg)}
+  .sup{border-color:var(--sup);background:var(--sup-bg)} .inf{border-color:var(--inf);background:var(--inf-bg)}
+  .log{border-color:var(--log);background:var(--log-bg)}
+  .sw.unv{border-style:dashed;border-color:var(--mut);background:transparent}
+  .layer{border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;margin-bottom:12px}
+  h2{margin:0 0 8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+  h3{margin:0 0 6px;font-size:12px;letter-spacing:.03em;text-transform:uppercase;color:var(--mut)}
+  h3 .tag,h2 .tag{font-weight:400;text-transform:none;letter-spacing:0;margin-left:6px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+  .col{flex:1 1 280px;min-width:250px}
+  .box{border:2px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--card)}
+  .box.fleet{border-style:double;border-width:4px;border-color:var(--mps);padding:12px;background:transparent}
+  .box.inst{border-color:var(--mut);background:transparent}
+  .box.wld{border-color:var(--inf);border-width:3px;background:transparent}
+  .box.cl{border-color:var(--inf);border-style:dashed;background:var(--inf-bg)}
+  .box.region{border-color:var(--log);border-width:2px;background:var(--log-bg)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1.5px solid;border-radius:6px;padding:3px 8px;font-size:12px;background:var(--card);cursor:help}
+  .chip small{display:block;color:var(--mut);font-size:10.5px}
+  .chip.vm{background:var(--vm-bg)} .chip.mps{background:var(--mps-bg)} .chip.sup{background:var(--sup-bg)}
+  .chip.inf{background:var(--inf-bg)} .chip.log{background:var(--log-bg)}
+  .unv{border-style:dashed !important}
+  .badge{display:inline-block;border:1.5px solid var(--log);background:var(--log-bg);color:var(--fg);border-radius:10px;padding:0 7px;font-size:11px;font-weight:600;margin-left:4px;text-transform:none;letter-spacing:0}
+  .ai,.db{font-size:9.5px;font-weight:700;border-radius:3px;padding:0 4px;margin-left:5px;color:#fff;background:var(--log);vertical-align:1px}
+  .arrow{text-align:center;color:var(--mut);font-size:12px;margin:-3px 0 7px}
+  .note{font-size:12px;color:var(--mut);margin-top:4px}
+  ul.notes{margin:6px 0 0 18px;padding:0} ul.notes li{margin:3px 0}
+  .foot{font-size:12px;color:var(--mut)} .foot a{color:inherit}
+  table{border-collapse:collapse;width:100%;font-size:12px} td,th{border:1px solid var(--line);padding:4px 7px;text-align:left;vertical-align:top}
+  th{background:var(--bg)}
+</style>
+</head>
+<body>
+<h1>VCF 9.1+ Stack – where each component runs and what it sits on (v2)</h1>
+<div class="sub">Compiled 2026-12-04 from Broadcom TechDocs and VMware blogs, then re-validated. <b>Color = where it runs</b>: everything on the same underlying runtime shares a color. <span class="ai">AI</span> / <span class="db">DB</span> tags mark Private AI and data-service pieces. Hover any block for detail. Dashed outline = inferred / not confirmed by official docs. Which Supervisor hosts what in the region view is <i>illustrative</i>.</div>
+
+<div class="legend">
+  <span><i class="sw vm"></i>VM appliance</span>
+  <span><i class="sw mps"></i>Containers on a VCF management-services runtime (VMSP)</span>
+  <span><i class="sw sup"></i>Hosted on a Supervisor (services, VKS, namespaces, DB/AI workloads)</span>
+  <span><i class="sw inf"></i>Physical / hypervisor infra (hosts, clusters, GPUs, domains)</span>
+  <span><i class="sw log"></i>Logical object (VCFA tenancy, region) – no runtime of its own</span>
+  <span><i class="sw unv"></i>Inferred / unverified</span>
+</div>
+
+<!-- EXTERNAL -->
+<div class="layer">
+  <h2>0 · Consumers and external services</h2>
+  <div class="chips">
+    <div class="chip log">Provider / fleet admin</div>
+    <div class="chip log">Org admin</div>
+    <div class="chip log">Developers · platform teams</div>
+    <div class="chip log">Data scientists · AI apps</div>
+    <div class="chip log" title="Register VCF Operations + license server at vcf.broadcom.com. Connected: refresh every 24h. Disconnected: file transfer.">Broadcom VCF Business Services Console (SaaS)</div>
+    <div class="chip log" title="Online or offline depot is the upstream of the fleet software depot">Broadcom depot</div>
+    <div class="chip log" title="Federated via the identity broker">External IdP</div>
+    <div class="chip log" title="PAIS gateway routes may target OpenAI, Gemini, Vertex">Public LLM clouds (optional)</div>
+  </div>
+</div>
+
+<div class="box fleet">
+  <h3 style="color:var(--mps);font-size:14px">FLEET <span class="tag">one or more VCF Instances managed together · fleet-level services live on the FIRST instance</span></h3>
+
+  <!-- INSTANCE 1 MGMT DOMAIN -->
+  <div class="box inst">
+    <h3>VCF INSTANCE #1 – MANAGEMENT DOMAIN <span class="tag">first-instance mgmt domain hosts VCF Operations (enforced from 9.1.1) · up to 5,000 hosts per instance</span></h3>
+
+    <div class="row">
+      <div class="col box vm" style="flex:2 1 460px">
+        <h3>VM appliances</h3>
+        <div class="chips">
+          <div class="chip vm" title="Greenfield, converge or import. Deploys VMSP and the default services from day 0. Replaces Cloud Builder. Form factor not classified in docs.">VCF Installer</div>
+          <div class="chip vm" title="CONFIRMED: VM appliance, one per instance, management domain.">SDDC Manager<small>1 per instance</small></div>
+          <div class="chip vm" title="CONFIRMED: VM appliance (HA replica + data nodes). First instance mgmt domain only. Fleet control plane.">VCF Operations<small>fleet · 1st instance only</small></div>
+          <div class="chip vm" title="In every instance's mgmt domain (CONFIRMED placement). Reports to VCF Operations.">Cloud proxy<small>every instance</small></div>
+          <div class="chip vm" title="Part of VCF Operations; registers with Business Services Console. Form factor not stated.">License server</div>
+          <div class="chip vm" title="Parts of / add-ons to VCF Operations. Ops for Networks is first-instance only. HCX self-managed PhotonOS appliances deprecated (removal targeted 10.0).">HCX · Ops for Networks</div>
+          <div class="chip vm" title="CONFIRMED: VM appliances. NSX Manager: docs recommend a DEDICATED NSX Manager for the management domain.">vCenter · NSX Manager (mgmt)</div>
+          <div class="chip vm" title="Self-managed (standalone) DSM: OVA VM deployed in a vCenter. In the VCF-managed ('Native') model VCFA installs and manages the appliance as part of the region lifecycle; each DSM connection is linked to one VCFA region. Which cluster a VCF-managed appliance lands on is not stated.">DSM provider appliance <span class="db">DB</span><small>per region (VCF-managed) · or per vCenter (standalone)</small></div>
+        </div>
+      </div>
+
+      <div class="col box mps" style="flex:3 1 560px">
+        <h3>VCF services runtime (VMSP) <span class="tag">VM-based Kubernetes runtime; node VMs in the mgmt domain vCenter (vcf-management-services folder) · one runtime per instance</span></h3>
+        <div class="chips">
+          <div class="chip mps" title="FIRST INSTANCE ONLY. Sequences upgrades across instances; install/patch/backup/restore of mgmt components. Replaces Fleet Management Appliance / Aria Suite Lifecycle.">Fleet lifecycle<small>1st instance</small></div>
+          <div class="chip mps" title="FIRST INSTANCE ONLY. Fleet-level desired state / policy.">Salt RaaS<small>1st instance</small></div>
+          <div class="chip mps" title="First instance; optional Day-N on other instances. Replaces Workspace ONE Access.">Identity broker</div>
+          <div class="chip mps" title="First instance; optional Day-N on other instances. Binaries + OCI images. Upstream for Regional Harbor.">Software depot</div>
+          <div class="chip mps" title="First instance only, Day-N.">Log management</div>
+          <div class="chip mps" title="EVERY instance.">SDDC lifecycle</div>
+          <div class="chip mps" title="EVERY instance.">Salt Master</div>
+          <div class="chip mps" title="EVERY instance.">Telemetry</div>
+          <div class="chip mps" title="EVERY instance, Day-N.">Real-time metrics</div>
+        </div>
+        <div class="arrow" style="margin-top:8px">separate dedicated runtime ▼</div>
+        <div class="box mps" style="margin:0">
+          <h3>VCFA runtime <span class="tag">1 node VM (simple) or 3 (HA) · pinned to one vCenter/cluster/datastore/network in the first instance mgmt domain · lifecycle via VCF Operations</span></h3>
+          <div class="chips">
+            <div class="chip mps" title="CONFIRMED: containerized service on its own dedicated runtime (not the shared VMSP). Replaces Aria Automation + Cloud Director. Internal pods (Postgres, RabbitMQ, Kafka) are blog-only.">VCF Automation (VCFA)<small>fleet-level · 1st instance</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="box inf" style="margin:0">
+      <div class="chips"><b style="font-size:12px;margin-right:4px">Underlying infra:</b>
+        <div class="chip inf">ESX hosts (mgmt cluster)</div><div class="chip inf">vSAN / datastores</div><div class="chip inf">NSX transport · VDS</div><div class="chip inf">Physical network</div>
+      </div>
+    </div>
+    <div class="note">Not stated in docs: whether VCF Operations or VCFA can run on a non-first instance (they are listed only on the first).</div>
+  </div>
+
+  <!-- VCFA LOGICAL -->
+  <div class="layer" style="margin-top:12px">
+    <h2>1 · VCFA tenancy objects (logical – realized by the Supervisors below)</h2>
+    <div class="row">
+      <div class="col box log">
+        <h3>Provider side</h3>
+        <div class="chips">
+          <div class="chip log" title="One or more Supervisors, listed per NSX Manager. All vCenters in a region must use ONE NSX Manager, so a region can span vCenters but not NSX Managers. All Supervisors in a region must run the same K8s version, have the same IaaS services enabled, and use identically named/configured storage and VM classes (VCFA does not verify).">Regions<small>1..n Supervisors · one NSX Manager</small></div>
+          <div class="chip log" title="Provider Management → VCF Services → Select Deployment Scope">Install services per region: Regional Harbor · DSM · PAIS</div>
+          <div class="chip log">VCD → VCFA migration</div>
+        </div>
+      </div>
+      <div class="col box log">
+        <h3>Tenant side</h3>
+        <div class="chips">
+          <div class="chip log">Organizations</div><div class="chip log">Projects · quotas (region quota → Supervisor(s))</div>
+          <div class="chip log">vSphere Namespaces</div><div class="chip log">Catalog · content libraries</div>
+          <div class="chip log" title="Multiple external connections, NSX Transit Gateways, NAT/VPN, vDefend GFW, self-service Avi">Org networking (VPC · TGW)</div>
+          <div class="chip log">Blueprints / Build &amp; Deploy</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORKLOAD DOMAINS -->
+  <div class="box inst" style="margin-top:12px">
+    <h3>VCF INSTANCE #1 – WORKLOAD DOMAINS <span class="tag">illustrative: 3 domains · 5 Supervisors · 4 regions</span></h3>
+
+    <div class="row">
+      <!-- WLD 1 -->
+      <div class="col box wld" style="flex:3 1 640px">
+        <h3 style="color:var(--inf)">WORKLOAD DOMAIN 1 <span class="tag">own vCenter + NSX Manager (dedicated or shared) · can contain several clusters, each backing at most one Supervisor</span></h3>
+        <div class="chips" style="margin-bottom:8px">
+          <div class="chip vm">vCenter (WLD-1)</div><div class="chip vm">NSX Manager (WLD-1) · Edges</div>
+          <div class="chip inf" title="Time-sliced and MIG-backed vGPU require VCF 9.1+">NVIDIA GPUs · vGPU/MIG</div>
+        </div>
+
+        <div class="row">
+          <!-- CLUSTER A / SUP 1 -->
+          <div class="col box cl">
+            <h3>ESX cluster A + vSAN <span class="badge">Region A</span></h3>
+            <div class="box sup" style="margin:0">
+              <h3 style="color:var(--sup)">Supervisor 1 <span class="tag">3 control-plane VMs on this cluster</span></h3>
+              <div class="chips">
+                <div class="chip sup" title="CONFIRMED: Regional Harbor is installed to ONLY ONE Supervisor per region (this one for Region A). It is the registry for the other Supervisors and VKS clusters in the region (via depot.kube-system.svc — blog-only detail) and proxy-caches the fleet software depot. Needs Supervisor+vCenter 9.1.0+, LB pool routable from every Supervisor/VKS cluster in the region, StorageClass.">Regional Harbor (Region A)<small>host Supervisor</small></div>
+                <div class="chip sup" title="Consumption Supervisor role: runs tenant apps and the DSM Consumption Operator (Supervisor Service).">DSM Consumption Operator <span class="db">DB</span></div>
+                <div class="chip sup" title="PAIS instance lives in a Supervisor namespace. Model Gallery, Model Runtime, Data Indexing, Agent Builder. Single vSphere zone recommended. Instance count: one per team/tenant needing distinct models/data boundary (design doc).">PAIS namespace <span class="ai">AI</span></div>
+                <div class="chip sup" title="Harbor as a Supervisor Service (2.11.2+) used as the Model Gallery. Whether this is the Regional Harbor is UNKNOWN; likely a separate Harbor.">Harbor – model store <span class="ai">AI</span><small>likely separate from Regional Harbor</small></div>
+                <div class="chip sup" title="PAIS-managed VKS guest cluster with GPU worker VMs; vLLM/Infinity/llama.cpp ModelEndpoints behind OpenAI-compatible gateway.">VKS GPU inference cluster <span class="ai">AI</span></div>
+                <div class="chip sup">VM Service · Namespaces · Pods</div>
+                <div class="chip sup">VKS controllers + guest clusters</div>
+                <div class="chip sup">Other Supervisor Services (Argo CD, Secret Store …)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CLUSTER B / SUP 2 -->
+          <div class="col box cl">
+            <h3>ESX cluster B + vSAN <span class="badge">Region A</span></h3>
+            <div class="box sup" style="margin:0">
+              <h3 style="color:var(--sup)">Supervisor 2 <span class="tag">3 control-plane VMs on this cluster · no Harbor</span></h3>
+              <div class="chips">
+                <div class="chip sup" title="Provider Supervisor role: provisions and hosts DB workloads (VMs + VKS clusters behind databases, visible to providers only). Same Supervisor can be both provider and consumer. Must be in the same region.">DSM provider workloads <span class="db">DB</span></div>
+                <div class="chip sup">PostgreSQL (+pgvector) · MySQL · SQL Server VMs <span class="db">DB</span></div>
+                <div class="chip sup">VM Service · Namespaces</div>
+                <div class="chip sup">VKS controllers + guest clusters</div>
+                <div class="chip sup" title="Pulls services / VKS add-ons from the Regional Harbor on Supervisor 1">Registry client → Harbor on Sup 1</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CLUSTER D / SUP 3 -->
+          <div class="col box cl">
+            <h3>ESX cluster D + vSAN <span class="badge">Region B</span></h3>
+            <div class="box sup" style="margin:0">
+              <h3 style="color:var(--sup)">Supervisor 3 <span class="tag">only Supervisor in Region B</span></h3>
+              <div class="chips">
+                <div class="chip sup" title="Region B has its own Regional Harbor, hosted on its only Supervisor.">Regional Harbor (Region B)</div>
+                <div class="chip sup">VM Service · Namespaces</div>
+                <div class="chip sup">VKS controllers + guest clusters</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- WLD 2 -->
+      <div class="col box wld" style="flex:1 1 320px">
+        <h3 style="color:var(--inf)">WORKLOAD DOMAIN 2 <span class="tag">own vCenter</span></h3>
+        <div class="chips" style="margin-bottom:8px">
+          <div class="chip vm">vCenter (WLD-2)</div><div class="chip vm">NSX Manager (WLD-2)</div>
+        </div>
+        <div class="box cl">
+          <h3>ESX cluster C + vSAN <span class="badge">Region C</span></h3>
+          <div class="box sup" style="margin:0">
+            <h3 style="color:var(--sup)">Supervisor 4 <span class="tag">only Supervisor in Region C</span></h3>
+            <div class="chips">
+              <div class="chip sup">Regional Harbor (Region C)</div>
+              <div class="chip sup">VM Service · Namespaces · VKS</div>
+            </div>
+          </div>
+        </div>
+        <div class="note">A region may also span vCenters (e.g. WLD-1 + WLD-2) if they all use the same NSX Manager. Docs do not say whether a region can span VCF instances or whether a Supervisor can be in more than one region.</div>
+      </div>
+    </div>
+
+    <!-- WLD 3: MULTI-ZONE -->
+    <div class="box wld" style="margin-top:6px">
+      <h3 style="color:var(--inf)">WORKLOAD DOMAIN 3 – MULTI-ZONE SUPERVISOR <span class="tag">one vCenter · 3 vSphere Zones (failure domains) · <span class="badge">Region D</span></span></h3>
+      <div class="chips" style="margin-bottom:8px">
+        <div class="chip vm">vCenter (WLD-3)</div><div class="chip vm">NSX Manager (WLD-3)</div>
+        <div class="chip sup" title="Regional Harbor for Region D, hosted on this (only) Supervisor. Its LB IP pool must be routable from every zone/VKS cluster.">Regional Harbor (Region D)</div>
+        <div class="chip sup" title="Zonal storage policies must exist in each zone (e.g. each zone's own vSAN datastore). Persistent volumes are zonal; they do not follow a pod/VM to another zone.">Zonal storage policy (per zone)</div>
+      </div>
+
+      <div class="box sup" style="margin-bottom:8px">
+        <h3 style="color:var(--sup)">Supervisor 5 <span class="tag">spans all 3 zones · 3 control-plane VMs, ONE PER ZONE (DRS places within each zone) · VIP/LB in front</span></h3>
+        <div class="chips">
+          <div class="chip sup">VM Service · Namespaces (each uses 1–3 zones)</div>
+          <div class="chip sup">VKS controllers (CAPI)</div>
+          <div class="chip sup">Supervisor Services (per Supervisor)</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col box cl">
+          <h3>Zone 1 <span class="tag">backed by ESX cluster Z1 (9.1: may span several clusters – blog-only cap)</span></h3>
+          <div class="chips">
+            <div class="chip sup">Supervisor CP VM #1</div>
+            <div class="chip sup" title="VKS control-plane node placed in this zone (3-node control plane = one per zone)">VKS-1 control-plane node 1</div>
+            <div class="chip sup" title="Worker node pool mapped to this zone via failureDomain (optional/automatic in 9.1)">VKS-1 worker pool “zone-1”</div>
+            <div class="chip inf">ESX + vSAN (Z1)</div>
+          </div>
+        </div>
+        <div class="col box cl">
+          <h3>Zone 2 <span class="tag">backed by ESX cluster Z2</span></h3>
+          <div class="chips">
+            <div class="chip sup">Supervisor CP VM #2</div>
+            <div class="chip sup">VKS-1 control-plane node 2</div>
+            <div class="chip sup">VKS-1 worker pool “zone-2”</div>
+            <div class="chip inf">ESX + vSAN (Z2)</div>
+          </div>
+        </div>
+        <div class="col box cl">
+          <h3>Zone 3 <span class="tag">backed by ESX cluster Z3</span></h3>
+          <div class="chips">
+            <div class="chip sup">Supervisor CP VM #3</div>
+            <div class="chip sup">VKS-1 control-plane node 3</div>
+            <div class="chip sup">VKS-1 worker pool “zone-3”</div>
+            <div class="chip inf">ESX + vSAN (Z3)</div>
+          </div>
+        </div>
+      </div>
+      <div class="note"><b>One VKS cluster (VKS-1) spans all three zones – validated against Broadcom docs:</b>
+        <ul class="notes">
+          <li><b>Supervisor:</b> a 3-zone Supervisor has 3 control-plane VMs, one per zone, behind a floating IP (+1 reserved IP for patching). Each zone's cluster needs DRS + HA; the VPC workflow requires 3 clusters. A namespace uses 1–3 zones. <i>(9.1 Supervisor architecture + VPC requirements pages)</i></li>
+          <li><b>VKS control plane:</b> in a multi-zone namespace, control-plane nodes are automatically distributed across the zones. With Supervisor 9.1.1.0100+ and VKS 3.8+, a <code>failureDomainSelector</code> can restrict them to a subset of zones. <i>(VKS 3.8 release notes)</i></li>
+          <li><b>VKS workers:</b> each node pool maps to a zone via <code>failureDomain</code> (9.0: required, explicit-or-automatic, not mixed). In 9.1 <code>failureDomain</code> is optional and VKS distributes pools across zones automatically. Removing a failureDomain from an existing pool is not allowed; a newly added zone needs a new worker pool, while control plane picks it up on next rollout. <i>(9.0 workload-isolation page, VKS 3.6/3.8 release notes)</i></li>
+          <li><b>Storage:</b> storage policies for a 3-zone namespace must have the zonal-topology option enabled; use one independent datastore per zone. Known issue (VKS 3.6/9.1): a cluster without failureDomains needs a <code>WaitForFirstConsumer</code> StorageClass (e.g. “-latebinding”) when moved to a multi-zone namespace; fix is to set failureDomain on each pool, which triggers a rolling update. <i>(VKS 3.6 release notes, storage policy page)</i></li>
+          <li><b>Constraints:</b> a single-zone Supervisor can't later become multi-zone (8.0 docs, blog-confirmed for 9.1). Not found in docs: how VKS behaves when a zone is itself backed by several clusters (9.1); the “2 of 3 control-plane nodes survive a zone loss” outcome is standard etcd quorum reasoning, not a doc statement.</li>
+        </ul></div>
+    </div>
+
+    <div class="note"><b>Zones:</b> a Supervisor is 1 cluster/zone or 3 zones. 9.1 lets a zone span multiple ESX clusters (release notes); the 9.1 Supervisor architecture page still says 1 zone = 1 cluster, so treat multi-cluster zone limits as unconfirmed. A single-zone Supervisor cannot later become multi-zone.</div>
+  </div>
+
+  <!-- OTHER INSTANCES -->
+  <div class="box inst">
+    <h3>VCF INSTANCE #2 … #N <span class="tag">management domain + 0..n workload domains, same pattern</span></h3>
+    <div class="chips">
+      <div class="chip mps">VCF services runtime: SDDC lifecycle · Salt Master · Telemetry · real-time metrics</div>
+      <div class="chip mps unv" title="Day-N optional">Identity broker · Software depot (optional)</div>
+      <div class="chip vm">SDDC Manager · vCenter · NSX Manager · Cloud proxy</div>
+      <div class="chip sup">Supervisors (joined to regions as above)</div>
+    </div>
+    <div class="note">No VCF Operations, VCFA, Ops for Networks, Fleet lifecycle or Salt RaaS here (first instance only, per docs).</div>
+  </div>
+</div>
+
+<!-- TABLE -->
+<div class="layer" style="margin-top:12px">
+  <h2>Quick reference – validated placement</h2>
+  <table>
+    <tr><th>Component</th><th>Runs as</th><th>Scope</th><th>Status</th></tr>
+    <tr><td>VCF Operations, SDDC Manager, Cloud proxy, vCenter, NSX Mgr</td><td>VM appliance, mgmt domain</td><td>VCF Ops: fleet (1st instance). SDDC Mgr/proxy: per instance</td><td>Confirmed</td></tr>
+    <tr><td>Fleet lifecycle, Salt RaaS, Log mgmt</td><td>Containers on VMSP</td><td>1st instance only</td><td>Confirmed</td></tr>
+    <tr><td>SDDC lifecycle, Salt Master, Telemetry</td><td>Containers on VMSP</td><td>Every instance</td><td>Confirmed</td></tr>
+    <tr><td>Identity broker, Software depot</td><td>Containers on VMSP</td><td>1st instance; optional Day-N elsewhere</td><td>Confirmed</td></tr>
+    <tr><td>VCFA</td><td>Containers on its own dedicated runtime (1 or 3 node VMs)</td><td>Fleet-level, 1st instance mgmt domain</td><td>Confirmed (pod internals blog-only)</td></tr>
+    <tr><td>DSM appliance</td><td>VM; VCFA-managed or standalone OVA</td><td>Linked to one VCFA region; standalone is per vCenter</td><td>Partly confirmed – placement of VCF-managed appliance unknown</td></tr>
+    <tr><td>Supervisor</td><td>3 (or 1) control-plane VMs on its own cluster/zone hosts – not in mgmt domain</td><td>Per cluster (or 3-zone set); a cluster backs one Supervisor</td><td>Confirmed (one-per-cluster from 8.0 docs + 9.1 notes)</td></tr>
+    <tr><td>Regional Harbor</td><td>Supervisor Service</td><td>One Supervisor per region</td><td>Confirmed</td></tr>
+    <tr><td>VKS clusters, VM Service, Namespaces</td><td>Per Supervisor</td><td>Same IaaS services must be enabled on all Supervisors in a region</td><td>Implied, not stated verbatim</td></tr>
+    <tr><td>DSM Consumption Operator / DB workloads</td><td>Supervisor Service / provider Supervisor</td><td>Same region; one Supervisor can hold both roles</td><td>Confirmed (roles); same-region rule from summary</td></tr>
+    <tr><td>PAIS + inference VKS cluster + model-store Harbor</td><td>Supervisor namespace</td><td>One per team/tenant (design guidance)</td><td>Confirmed (design doc); Harbor identity unknown</td></tr>
+  </table>
+</div>
+
+<div class="layer">
+  <h2>Open items (could not be confirmed)</h2>
+  <ul class="notes">
+    <li><b>Max Supervisors per vCenter / workload domain:</b> not found in docs; the configmax page is JavaScript-rendered. Check configmax.broadcom.com in a browser (Supervisor category, 9.1).</li>
+    <li><b>"Each zone must be backed by a single cluster"</b> (VCFA Create Region): not reproduced on the 9.1 page; may be stale 9.0 wording given 9.1 multi-cluster zones (inference). The "up to 3 clusters per zone" figure is blog-only.</li>
+    <li>Whether one Supervisor can belong to several regions, and whether a region can span VCF instances.</li>
+    <li>Per-Supervisor scope of the management network / VPC.</li>
+    <li>Where a VCF-managed DSM appliance is placed; whether the PAIS Harbor is the Regional Harbor.</li>
+    <li>Whether VCF Operations/VCFA can run on a non-first instance.</li>
+    <li>PAIS licensing (included vs Private AI Foundation add-on) – sources conflict. Avi, vDefend and Live Recovery are licensed separately.</li>
+    <li>9.1.1/9.1.2 builds add features (VKS 3.7, DSM VCF-managed, signature enforcement) so "9.1+" varies by build.</li>
+  </ul>
+</div>
+
+<div class="foot">
+  <b>Sources:</b>
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/vcf-management-appliances.html">Mgmt appliances</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/design-library/workload-domain-deployment-models/management-domain-deployment-model.html">Management domain model</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/planning-and-preparation/vcf-components-fqdns-and-ip-addresses/first-vcf-instance-fqdns-and-ip-addresses.html">First-instance FQDNs/IPs</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/vsphere-supervisor-installation-and-configuration/vsphere-supervisor-concepts/supervisor-architecture-and-components/supervisor-architecture.html">Supervisor architecture</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-service-administration-and-development/9-1/release-notes/vmware-vsphere-supervisor-release-notes.html">Supervisor 9.1 RN</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/provider-management/provider-virtual-datacenters/create-a-provider-virtual-datacenter.html">Create a region</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-consumption/latest/install-harbor-through-vcf-automation.html">Install Regional Harbor</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/dsm/data-services-manager/9-1/using-vmware-data-services-manager-with-vmware-cloud-foundation/using-as-a-provider.html">DSM as a provider</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/dsm/data-services-manager/9-1/getting-started-with-vmware-data-services-manager/concepts-of-vmware-data-services-manager/architecture-and-components-of-vmware-data-services-manager.html">DSM architecture</a> ·
+  <a href="https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/design-library/private-ai-platform-detailed-design/private-ai-services.html">PAIS design</a> ·
+  blogs: <a href="https://adrian.heissler.at/2026/08/vcf-automation-9-1-anatomy/">VCFA anatomy</a>, <a href="https://www.why-did-it.fail/blog/2026-05-lets-talk-about-vcf-mgmt-svc/">VCF mgmt services</a>
+</div>
+</body>
+</html>
